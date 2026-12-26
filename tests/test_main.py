@@ -151,6 +151,18 @@ def test_upload_file_is_closed_even_on_error(pipeline, validation_service, gemin
     assert file.file.closed
 
 
+def test_oversized_image_is_a_controlled_failure(client, monkeypatch, make_image):
+    analysis = Mock()
+    monkeypatch.setattr(gemini_module, "analyze_image", analysis)
+    response = client.post("/upload", files={
+        "file": ("large.png", make_image(size=(14000, 13000), mode="1", color=0), "image/png"),
+    })
+    assert response.status_code == 200
+    assert response.json() == {"status": "fail", "reasons": ["image_too_large"],
+                               "scores": {"min_side": None, "sharpness": None}, "facts": None}
+    analysis.assert_not_called()
+
+
 def test_real_invalid_image_skips_analysis(client, monkeypatch):
     analysis = Mock()
     monkeypatch.setattr(gemini_module, "analyze_image", analysis)

@@ -31,8 +31,11 @@ are required, and provider usage may incur charges.
 - `GET /health`: app health only; does not check Gemini.
 - `POST /upload`: one multipart field named `file`.
 - Response: `status` (`pass`, `fail`, `needs_review`), `reasons`, `scores`, `facts`.
-- Local checks: EXIF orientation, minimum side of 1000 px, sharpness score >= 50.
-  Failed checks skip Gemini. Code checks single product, clean packshot, then
+- Local checks: EXIF orientation, minimum side of 1000 px, sharpness score >= 18.
+  Sharpness measures how abrupt the strongest edges are relative to their contrast,
+  at a fixed working size, so pale products and large photos are scored fairly.
+  Unreadable files return `invalid_image`; extreme pixel dimensions (above Pillow's
+  limit, about 179 megapixels) return `image_too_large`. Failed checks skip Gemini. Code checks single product, clean packshot, then
   confidence; confidence below 0.6 requires review.
 - Business outcomes return HTTP 200. Provider/output errors produce `needs_review`;
   capacity exhaustion or pre-call waiting deadlines return 503 with `Retry-After: 1`.
