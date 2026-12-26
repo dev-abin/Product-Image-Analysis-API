@@ -5,12 +5,11 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
-from google.genai import errors
+from google.genai import Client, errors, types
 
-import analyse_image as module
-import gemini_resources as resources
-from schemas import ProductAnalysis
-from settings import Settings
+from app import analyze_image as module
+from app import gemini_resources as resources
+from app.settings import Settings
 
 
 @pytest.fixture
@@ -47,10 +46,45 @@ def test_success_uses_image_schema_and_timeout(provider, facts_data):
     assert request["contents"][0] == module.PROMPT
     assert request["contents"][1].inline_data.data == b"image-bytes"
     assert request["contents"][1].inline_data.mime_type == "image/png"
-    assert request["config"].response_schema is ProductAnalysis
     assert request["config"].response_mime_type == "application/json"
     factory.return_value.aio.aclose.assert_awaited_once()
     factory.return_value.close.assert_called_once()
+
+
+def fake_gemini(handler):
+    """Use the real SDK, but answer its HTTP requests locally."""
+    client = Client(api_key="test-key", http_options=types.HttpOptions(
+        async_client_args={"transport": httpx.MockTransport(handler)},
+        retry_options=types.HttpRetryOptions(attempts=1),
+    ))
+    return module.analyze_image(
+        b"image", "image/png", client.aio, asyncio.Semaphore(1), model="test-model",
+    )
+
+
+def test_real_sdk_request_and_response(facts_data):
+    requests = []
+
+    def reply(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"text": json.dumps(facts_data)}]}}],
+        })
+
+    assert asyncio.run(fake_gemini(reply)).model_dump() == facts_data
+    config = requests[0]["generationConfig"]
+    assert set(config["responseJsonSchema"]["required"]) == set(facts_data)
+    # Gemini returns 400 for this field, which response_schema would add.
+    assert "additional_properties" not in json.dumps(requests)
+
+
+def test_provider_status_is_logged(monkeypatch):
+    warning = Mock()
+    monkeypatch.setattr(module.logger, "warning", warning)
+    error = {"error": {"code": 400, "message": "private detail", "status": "INVALID_ARGUMENT"}}
+    assert asyncio.run(fake_gemini(lambda request: httpx.Response(400, json=error))) is None
+    assert warning.call_args.kwargs["extra"]["provider_status"] == 400
+    assert "private detail" not in str(warning.call_args)
 
 
 def test_false_booleans_are_valid(provider, facts_data):

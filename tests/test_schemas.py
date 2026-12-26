@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from schemas import ImageScores, ProductAnalysis, UploadResponse
+from app.schemas import ImageScores, ProductAnalysis, UploadResponse
 
 
 @pytest.mark.parametrize("worn_on", ["ear", "neck", "wrist", "finger", "face", "none"])

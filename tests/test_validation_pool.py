@@ -6,9 +6,13 @@ from unittest.mock import Mock
 
 import pytest
 
-import validation_pool as module
-from request_logging import (
-    create_file_handler, logger, request_id_context, start_queue_logging, stop_queue_logging,
+from app import validation_pool as module
+from app.request_logging import (
+    create_file_handler,
+    logger,
+    request_id_context,
+    start_queue_logging,
+    stop_queue_logging,
 )
 
 
@@ -97,7 +101,7 @@ def test_100_upload_burst_uses_four_slots_and_rejects_overflow(resources):
             with pytest.raises(module.ValidationBusy):
                 await pool.validate(b"overflow", "request-101")
             for end in range(4, 101, 4):
-                await until(lambda: len(executor.jobs) == end)
+                await until(lambda end=end: len(executor.jobs) == end)
                 for future, _, _ in executor.jobs[end - 4:end]:
                     future.set_result({"status": "pass"})
             results = await asyncio.gather(*tasks)

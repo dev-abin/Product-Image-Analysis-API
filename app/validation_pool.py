@@ -7,8 +7,8 @@ from time import perf_counter
 
 import cv2
 
-from request_logging import LogQueueHandler, logger, request_id_context
-from validate_image import validate_image
+from app.request_logging import LogQueueHandler, logger, request_id_context
+from app.validate_image import validate_image
 
 
 class ValidationBusy(Exception):

@@ -12,10 +12,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from request_logging import (
-    JsonFormatter, RequestContextFilter, RequestLoggingMiddleware,
-    LogQueueHandler, create_file_handler, logger, request_id_context,
-    start_queue_logging, stop_queue_logging,
+from app.request_logging import (
+    JsonFormatter,
+    LogQueueHandler,
+    RequestContextFilter,
+    RequestLoggingMiddleware,
+    create_file_handler,
+    logger,
+    request_id_context,
+    start_queue_logging,
+    stop_queue_logging,
 )
 
 

@@ -1,24 +1,24 @@
 import asyncio
 import json
 import threading
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import asynccontextmanager
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, Mock
-from concurrent.futures.process import BrokenProcessPool
-from contextlib import asynccontextmanager
 
 import pytest
 from fastapi import HTTPException, UploadFile
 from fastapi.testclient import TestClient
 
-import main
-import gemini_resources as gemini_module
-import validate_image as validation_module
-from schemas import ProductAnalysis
-from settings import Settings
-from request_logging import create_file_handler, logger, request_id_context
-from validation_pool import ValidationBusy
-from analyse_image import GeminiBusy
+from app import gemini_resources as gemini_module
+from app import main
+from app import validate_image as validation_module
+from app.analyze_image import GeminiBusy
+from app.request_logging import create_file_handler, logger, request_id_context
+from app.schemas import ProductAnalysis
+from app.settings import Settings
+from app.validation_pool import ValidationBusy
 
 
 @pytest.fixture
@@ -40,7 +40,9 @@ def validation_service(monkeypatch):
 
 
 def request_for(service, gemini):
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(validation_pool=service, gemini=gemini)))
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        settings=gemini.settings, validation_pool=service, gemini=gemini,
+    )))
 
 
 @pytest.fixture
@@ -127,6 +129,15 @@ def test_missing_file_is_422(client, pipeline):
     assert client.post("/upload").status_code == 422
     for function in pipeline:
         function.assert_not_called()
+
+
+@pytest.mark.parametrize("extra_bytes,status_code", [(0, 200), (1, 413)])
+def test_upload_size_limit(monkeypatch, validation_service, gemini_resources, pipeline, extra_bytes, status_code):
+    monkeypatch.setenv("MAX_UPLOAD_MB", "0.001")  # 1048 bytes
+    with TestClient(main.app) as client:
+        response = client.post("/upload", files={"file": ("a.png", b"x" * (1048 + extra_bytes), "image/png")})
+    assert response.status_code == status_code
+    assert pipeline[0].called == pipeline[1].called == (status_code == 200)
 
 
 @pytest.mark.parametrize("stage", [0, 1])

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 
-import gemini_resources
+from app import gemini_resources
 
 
 @pytest.fixture(autouse=True)

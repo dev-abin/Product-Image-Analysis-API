@@ -6,10 +6,13 @@ from pathlib import Path
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
 
 class Settings(BaseModel):
     model_config = ConfigDict(frozen=True, populate_by_name=True, allow_inf_nan=False)
 
+    max_upload_mb: float = Field(default=20.0, gt=0, alias="MAX_UPLOAD_MB")
     validation_workers: int = Field(
         default_factory=lambda: min(4, os.cpu_count() or 1), ge=1, alias="VALIDATION_WORKERS",
     )
@@ -28,7 +31,7 @@ class Settings(BaseModel):
     gemini_retry_backoff: float = Field(default=0.5, ge=0, alias="GEMINI_RETRY_BACKOFF")
 
     @classmethod
-    def from_env(cls, env_file: Path | None = Path(__file__).with_name(".env")) -> "Settings":
+    def from_env(cls, env_file: Path | None = ENV_FILE) -> "Settings":
         """Read .env without changing process state; environment overrides the file."""
         values = dotenv_values(env_file) if env_file is not None else {}
         values.update(os.environ)

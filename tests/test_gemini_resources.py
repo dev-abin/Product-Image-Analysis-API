@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-import gemini_resources as module
-from settings import Settings
+from app import gemini_resources as module
+from app.settings import Settings
 
 
 @pytest.mark.parametrize("fail_request", [False, True])

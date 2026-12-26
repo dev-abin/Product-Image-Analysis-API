@@ -2,7 +2,7 @@
 .env
 .env.*
 .env_*
-!.env_example
+!.env.example
 *.pem
 *.key
 *.p12
@@ -23,10 +23,9 @@ build/
 dist/
 *.egg-info/
 
-# Local input images, screenshots, logs, and editor settings
+# Local input images, logs, and editor settings
 /images/
 /test/
-/swagger-upload-result.png
 logs/
 *.log
 *.jsonl

@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 from google import genai
 from google.genai import types
 
-from analyse_image import analyze_image
-from request_logging import logger
-from schemas import ProductAnalysis
-from settings import Settings
+from app.analyze_image import analyze_image
+from app.request_logging import logger
+from app.schemas import ProductAnalysis
+from app.settings import Settings
 
 
 class GeminiResources:

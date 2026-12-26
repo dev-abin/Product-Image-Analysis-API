@@ -8,9 +8,12 @@ from time import perf_counter
 import httpx
 from google.genai import errors, types
 
-from request_logging import logger
-from schemas import ProductAnalysis
+from app.request_logging import logger
+from app.schemas import ProductAnalysis
 
+# Sent as JSON Schema: Gemini rejects the "additional_properties" field that the SDK
+# adds when a model with extra="forbid" is passed as response_schema.
+FACTS_SCHEMA = ProductAnalysis.model_json_schema()
 
 PROMPT = """
 Report facts about the product image using visible evidence only.
@@ -119,7 +122,7 @@ async def analyze_image(
                                     model=model,
                                     contents=[PROMPT, types.Part.from_bytes(data=image_bytes, mime_type=mime_type)],
                                     config=types.GenerateContentConfig(
-                                        response_mime_type="application/json", response_schema=ProductAnalysis,
+                                        response_mime_type="application/json", response_json_schema=FACTS_SCHEMA,
                                     ),
                                 )
                         except (TimeoutError, httpx.TransportError, errors.APIError) as exc:
@@ -145,6 +148,7 @@ async def analyze_image(
         # Never log provider exception text, submitted images, or raw model output.
         logger.warning("llm.error", extra={
             "stage": stage, "attempt": attempt + 1, "error_type": type(exc).__name__,
+            "provider_status": getattr(exc, "code", None),
             "latency_ms": round((perf_counter() - started) * 1000, 3),
         })
         return None

@@ -3,7 +3,7 @@ import os
 import pytest
 from pydantic import ValidationError
 
-from settings import Settings
+from app.settings import Settings
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +15,7 @@ def clear_settings_environment(monkeypatch):
 def test_defaults_without_env_file():
     settings = Settings(gemini_model="test-model")
     assert settings.validation_workers == min(4, os.cpu_count() or 1)
+    assert settings.max_upload_mb == 20
     assert settings.validation_max_waiting == 96
     assert settings.validation_wait_timeout == 3
     assert settings.log_queue_capacity == 1000

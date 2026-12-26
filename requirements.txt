@@ -1,4 +1,4 @@
-# Direct dependencies, pinned to the versions used for local verification.
+-c constraints.txt
 fastapi==0.143.3
 google-genai==2.31.0
 httpx==0.28.1

@@ -1,71 +1,144 @@
-# Product Image Analysis API
+# Product image analysis API
 
-FastAPI learning project for bounded image processing and async Gemini analysis.
+[![tests](https://github.com/dev-abin/Product-Image-Analysis-API/actions/workflows/tests.yml/badge.svg)](https://github.com/dev-abin/Product-Image-Analysis-API/actions/workflows/tests.yml)
+
+An API that decides whether a product photo is good enough for an online catalogue. It
+answers `pass`, `fail` or `needs_review`, with the reasons.
+
+**The problem:** sending every upload to a vision model is slow and costs money, and a
+model's yes or no is hard to explain. Here, quick local checks reject bad files first.
+Gemini then reports facts about the photo, and plain Python rules make the decision.
+
+```mermaid
+flowchart LR
+    A[Photo] --> B[Local checks:<br/>size and sharpness]
+    B -- too small or blurry --> F[fail]
+    B -- good --> C[Gemini reports facts<br/>as checked JSON]
+    C --> D[Python rules decide]
+    D --> E[pass, fail or<br/>needs_review]
+    C -- error or bad output --> G[needs_review]
+```
+
+Built with Python, FastAPI, OpenCV, Pydantic and the Google Gen AI SDK.
+
+## Demo
+
+A blurred photo is rejected locally, without calling Gemini:
 
 ```text
-Upload -> local quality checks -> Gemini facts -> code decision -> JSON
+> curl.exe -F "file=@examples/blurred_bottle.jpg" http://127.0.0.1:8000/upload
+
+{"status":"fail","reasons":["blurry"],"scores":{"min_side":1600,"sharpness":12.08},"facts":null}
 ```
 
-## Quick start
+A sharp photo passes the local checks. This server has no Gemini key, so the photo goes to
+a person instead of causing an error:
 
-Python 3.12; run from the project folder in PowerShell:
+```text
+> curl.exe -F "file=@examples/sharp_pale_mug.jpg" http://127.0.0.1:8000/upload
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env_example .env
+{"status":"needs_review","reasons":["llm_error"],"scores":{"min_side":1600,"sharpness":32.92},"facts":null}
 ```
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`, then start the development server:
+With a key, `facts` holds Gemini's answers, such as `single_product`, `clean_packshot`,
+`product_type` and `confidence`. The [design notes](HOW_IT_WORKS.md) list every rule.
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload --no-access-log
-```
+## Results
 
-Open [Swagger UI](http://127.0.0.1:8000/docs) to upload an image. Images that pass
-local checks are sent to Gemini; a valid key, available quota, and network access
-are required, and provider usage may incur charges.
+**Finding blurred photos.** The usual method, Laplacian variance, also reacts to contrast,
+photo size and noise. This project measures how steep the edges are compared with their
+own contrast.
 
-## API
+![Three test photos that the usual method gets wrong and this project gets right](examples/blur_check.png)
 
-- `GET /health`: app health only; does not check Gemini.
-- `POST /upload`: one multipart field named `file`.
-- Response: `status` (`pass`, `fail`, `needs_review`), `reasons`, `scores`, `facts`.
-- Local checks: EXIF orientation, minimum side of 1000 px, sharpness score >= 18.
-  Sharpness measures how abrupt the strongest edges are relative to their contrast,
-  at a fixed working size, so pale products and large photos are scored fairly.
-  Unreadable files return `invalid_image`; extreme pixel dimensions (above Pillow's
-  limit, about 179 megapixels) return `image_too_large`. Failed checks skip Gemini. Code checks single product, clean packshot, then
-  confidence; confidence below 0.6 requires review.
-- Business outcomes return HTTP 200. Provider/output errors produce `needs_review`;
-  capacity exhaustion or pre-call waiting deadlines return 503 with `Retry-After: 1`.
+Tested on 405 generated photos, 135 sharp and 270 blurred:
 
-## Implementation
+| Method | Sharp accepted | Blurred caught | Correct |
+|---|---:|---:|---:|
+| **This project** | **135 of 135** | **258 of 270** | **97%** |
+| Laplacian variance, cut-off tuned on these photos | 22 of 135 | 270 of 270 | 72% |
+| Laplacian variance, cut-off of 50 | 107 of 135 | 90 of 270 | 49% |
 
-- [settings.py](settings.py): validated startup settings; environment overrides `.env`.
-  See [.env_example](.env_example) for configuration.
-- [main.py](main.py): routes and application lifecycle; owns logging startup/shutdown.
-- [validation_pool.py](validation_pool.py): bounded CPU workers using the supplied log queue.
-- [gemini_resources.py](gemini_resources.py): one resource class and one lifecycle context
-  manager for the shared client, concurrency limits, admission, and optional RPM pacing.
-- [analyse_image.py](analyse_image.py): strict facts, deadlines, explicit retry classification,
-  and at most one transient retry with jitter. [schemas.py](schemas.py) defines the models.
-- [request_logging.py](request_logging.py): request IDs, timing, and queued JSON logs to
-  stderr and rotating `logs/app.log`; full queues silently drop new records.
+**Staying responsive.** With 24 large photos uploaded at once, this is the longest a health
+check had to wait:
 
-## Tests
+| Image checks run in | Longest wait | Time for all 24 |
+|---|---:|---:|
+| **A pool of 4 processes (this project)** | **17 to 25 ms** | **0.6 to 0.9 s** |
+| The request handler (first version) | 1.2 to 2.2 s | 1.7 to 2.4 s |
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-Tests use generated images and mocked Gemini calls; they verify behaviour, not
-live provider connectivity, model accuracy, or production throughput.
+Lowest and highest of four runs on a Ryzen 9 8945HS laptop. Your times will differ.
 
 ## Limitations
 
-No authentication, inbound rate limiting, upload-size limit, or durable jobs/results.
-Uploads enter memory before admission. Capacity and RPM limits apply per API process;
-Gemini's total deadline covers analysis, not the entire upload. Multiple API processes
-need coordinated provider quotas and separate log destinations. Keep `.env` private.
+- Gemini's accuracy has not been measured, and the tests use a stand-in for the live service.
+- The blur test uses drawn products, not real photos. All 12 misses were pale products in
+  very noisy photos.
+- Slight blur usually passes. The cut-off is set to catch photos that are clearly blurred.
+- There is no login or rate limit per user, so add both before putting it on the internet.
+- Queues and limits apply to one server process, and results are not stored.
+
+## Setup
+
+You need Python 3.12 or newer. In Windows PowerShell:
+
+```powershell
+git clone https://github.com/dev-abin/Product-Image-Analysis-API.git
+cd Product-Image-Analysis-API
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+On macOS or Linux, activate with `source .venv/bin/activate`, copy with
+`cp .env.example .env`, and use `curl` in place of `curl.exe`. If PowerShell blocks the
+activation script, use `.venv\Scripts\python.exe` in place of `python` below.
+
+The local checks work without a key. For the Gemini step, add a
+[Gemini API key](https://aistudio.google.com/apikey) to `.env`. Google may charge for use.
+
+## Usage
+
+```powershell
+python -m uvicorn app.main:app --no-access-log
+```
+
+Then run the demo commands above in a second terminal, or upload a photo at
+<http://127.0.0.1:8000/docs>. Every setting is listed in [.env.example](.env.example).
+
+To repeat the results:
+
+```powershell
+python -m benchmarks.blur
+python -m benchmarks.responsiveness
+```
+
+## What is where
+
+| Path | What it does |
+|---|---|
+| [app/main.py](app/main.py) | Routes, decision rules, startup and shutdown |
+| [app/validate_image.py](app/validate_image.py) | Size and sharpness checks |
+| [app/validation_pool.py](app/validation_pool.py) | Runs the checks in separate processes, with a limited queue |
+| [app/analyze_image.py](app/analyze_image.py) | Prompt, Gemini call, time limits and one retry |
+| [app/gemini_resources.py](app/gemini_resources.py) | Shared Gemini client and its limits |
+| [app/schemas.py](app/schemas.py) | Shape of Gemini's facts and the API response |
+| [app/settings.py](app/settings.py) | Settings, checked at startup |
+| [app/request_logging.py](app/request_logging.py) | JSON logs with a request ID |
+| [benchmarks/](benchmarks/) | Test photos and the two measurements above |
+
+[How it works](HOW_IT_WORKS.md) explains the rules and the main design choices.
+
+## Tests
+
+The 232 tests run without a Gemini key, on every push to `main` and every pull request:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+## License
+
+[MIT](LICENSE)

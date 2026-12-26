@@ -1,23 +1,22 @@
 import json
 import logging
 import re
+from contextvars import ContextVar
 from copy import copy
+from datetime import datetime, timezone
 from logging.handlers import QueueHandler, QueueListener, RotatingFileHandler
 from multiprocessing import get_context
 from pathlib import Path
 from queue import Full
-from contextvars import ContextVar
-from datetime import datetime, timezone
 from time import perf_counter
 from uuid import uuid4
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-
 request_id_context: ContextVar[str | None] = ContextVar("request_id", default=None)
 VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
-LOG_FILE = Path(__file__).resolve().parent / "logs" / "app.log"
+LOG_FILE = Path(__file__).resolve().parent.parent / "logs" / "app.log"
 
 
 class RequestContextFilter(logging.Filter):

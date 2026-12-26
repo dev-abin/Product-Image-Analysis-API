@@ -4,14 +4,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 
-from analyse_image import GeminiBusy
-from gemini_resources import gemini_resources
-from request_logging import (
-    RequestLoggingMiddleware, logger, request_id_context, start_queue_logging, stop_queue_logging,
+from app.analyze_image import GeminiBusy
+from app.gemini_resources import gemini_resources
+from app.request_logging import (
+    RequestLoggingMiddleware,
+    logger,
+    request_id_context,
+    start_queue_logging,
+    stop_queue_logging,
 )
-from schemas import ProductAnalysis, UploadResponse
-from settings import Settings
-from validation_pool import ValidationBusy, ValidationPool
+from app.schemas import ProductAnalysis, UploadResponse
+from app.settings import Settings
+from app.validation_pool import ValidationBusy, ValidationPool
 
 
 @asynccontextmanager
@@ -69,7 +73,12 @@ async def upload_image(
     file: UploadFile = File(..., json_schema_extra={"format": "binary"}),
 ):
     try:
-        image_bytes = await file.read()
+        limit_mb = request.app.state.settings.max_upload_mb
+        limit = int(limit_mb * 1024 * 1024)
+        image_bytes = await file.read(limit + 1)  # One extra byte reveals an oversized file.
+        if len(image_bytes) > limit:
+            logger.info("upload.too_large", extra={"stage": "upload", "status_code": 413})
+            raise HTTPException(status_code=413, detail=f"Image is larger than {limit_mb:g} MB")
         logger.info("upload.received", extra={"stage": "upload", "size_bytes": len(image_bytes)})
         validation = await request.app.state.validation_pool.validate(
             image_bytes, request_id_context.get(),

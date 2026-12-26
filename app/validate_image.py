@@ -5,8 +5,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from request_logging import logger
-
+from app.request_logging import logger
 
 MIN_SIDE = 1000
 MIN_SHARPNESS = 18
