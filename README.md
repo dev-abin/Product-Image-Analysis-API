@@ -41,7 +41,36 @@ a person instead of causing an error:
 ```
 
 With a key, `facts` holds Gemini's answers, such as `single_product`, `clean_packshot`,
-`product_type` and `confidence`. The [design notes](HOW_IT_WORKS.md) list every rule.
+`product_type` and `confidence`. The rules below use some of them.
+
+## How it decides
+
+The first rule that matches decides the answer:
+
+| Check | Result | Reason given |
+|---|---|---|
+| File is not a readable image | `fail` | `invalid_image` |
+| Dimensions are extreme (above about 179 megapixels) | `fail` | `image_too_large` |
+| Shorter side is under 1000 px, or sharpness is under 18 | `fail` | `low_resolution`, `blurry` or both |
+| Gemini fails, or its answer does not match the schema | `needs_review` | `llm_error` |
+| More than one product, or none | `fail` | `not_single_product` |
+| Busy background, text, watermark or worn by a person | `fail` | `not_packshot` |
+| Gemini's confidence is under 0.6 | `needs_review` | `low_confidence` |
+| Anything else | `pass` | none |
+
+These answers use HTTP 200. Other codes mean the photo was not judged: 413 for a file over
+the upload limit (20 MB by default), 422 for a missing file and 503 when the service is busy.
+
+**Main design choices**
+
+- **Gemini reports facts and code decides.** The rules can be read, tested and changed
+  without touching the prompt.
+- **Image checks run in separate processes.** Otherwise they would block every other request.
+- **Queues are short.** When one is full, the API returns 503 so callers know to retry.
+- **Nothing is approved by accident.** Gemini gets one retry for errors that may pass. If it
+  still fails, a person decides.
+- **Logs hold no private content.** They record steps, times and error types with a request
+  ID, never photos, keys or Gemini's raw answers.
 
 ## Results
 
@@ -127,8 +156,6 @@ python -m benchmarks.responsiveness
 | [app/settings.py](app/settings.py) | Settings, checked at startup |
 | [app/request_logging.py](app/request_logging.py) | JSON logs with a request ID |
 | [benchmarks/](benchmarks/) | Test photos and the two measurements above |
-
-[How it works](HOW_IT_WORKS.md) explains the rules and the main design choices.
 
 ## Tests
 
