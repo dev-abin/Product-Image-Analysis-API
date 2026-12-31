@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 
-from app.analyze_image import GeminiBusy
+from app.analyze_image import AnalysisBusy
 from app.gemini_resources import gemini_resources
+from app.ollama_resources import ollama_resources
 from app.request_logging import (
     RequestLoggingMiddleware,
     logger,
@@ -33,8 +34,9 @@ async def lifespan(api: FastAPI):
         )
         api.state.validation_pool = pool
         try:
-            async with gemini_resources(settings) as gemini:
-                api.state.gemini = gemini
+            resources = ollama_resources if settings.analysis_provider == "ollama" else gemini_resources
+            async with resources(settings) as analyzer:
+                api.state.analyzer = analyzer
                 yield
         finally:
             await pool.close()
@@ -91,7 +93,7 @@ async def upload_image(
             })
             return {**validation, "facts": None}
 
-        facts = await request.app.state.gemini.analyze(
+        facts = await request.app.state.analyzer.analyze(
             image_bytes,
             file.content_type or "application/octet-stream",
         )
@@ -105,10 +107,10 @@ async def upload_image(
             "scores": validation["scores"],
         }
 
-    except GeminiBusy as exc:
+    except AnalysisBusy as exc:
         logger.warning("llm.unavailable", extra={"stage": "llm_queue", "error_type": type(exc).__name__})
         raise HTTPException(
-            status_code=503, detail="Gemini analysis is busy; retry later", headers={"Retry-After": "1"},
+            status_code=503, detail="Image analysis is busy; retry later", headers={"Retry-After": "1"},
         ) from exc
     except (ValidationBusy, BrokenProcessPool) as exc:
         logger.warning("validation.unavailable", extra={

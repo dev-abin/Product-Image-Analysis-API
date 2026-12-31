@@ -241,7 +241,7 @@ def test_concurrency_queue_bound_and_cancellation(provider, facts_data):
             await asyncio.sleep(0)
             assert admission.qsize() == 2
             assert provider[1].await_count == 1
-            with pytest.raises(module.GeminiBusy):
+            with pytest.raises(module.AnalysisBusy):
                 await call()
             second.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -259,7 +259,7 @@ def test_queue_wait_deadline_returns_busy_without_provider_call(provider):
         async with resources.gemini_resources(Settings.from_env(env_file=None)) as shared:
             client = shared.client
             admission = asyncio.Queue(maxsize=1)
-            with pytest.raises(module.GeminiBusy):
+            with pytest.raises(module.AnalysisBusy):
                 await module.analyze_image(b"image", "image/png", client, asyncio.Semaphore(0),
                                            model=shared.settings.gemini_model,
                                            admission=admission, queue_timeout=0.01)
@@ -293,7 +293,7 @@ def test_deadlines_cover_attempts_backoff_and_pacing(provider, mode):
                                         model=shared.settings.gemini_model,
                                         admission=admission, **options)
             if mode == "rate_wait":
-                with pytest.raises(module.GeminiBusy):
+                with pytest.raises(module.AnalysisBusy):
                     await call
             else:
                 assert await call is None

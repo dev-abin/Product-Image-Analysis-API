@@ -8,8 +8,10 @@ from app import gemini_resources
 
 
 @pytest.fixture(autouse=True)
-def block_real_gemini(monkeypatch):
-    """Never use local credentials or contact Gemini during a test."""
+def block_real_providers(monkeypatch):
+    """Never use local credentials or contact Gemini or Ollama during a test."""
+    monkeypatch.setenv("ANALYSIS_PROVIDER", "gemini")
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")  # Nothing listens on this port.
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("GEMINI_MODEL", "test-model")
     monkeypatch.setattr(

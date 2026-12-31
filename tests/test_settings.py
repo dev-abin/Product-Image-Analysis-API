@@ -13,14 +13,22 @@ def clear_settings_environment(monkeypatch):
 
 
 def test_defaults_without_env_file():
-    settings = Settings(gemini_model="test-model")
+    settings = Settings()
     assert settings.validation_workers == min(4, os.cpu_count() or 1)
     assert settings.max_upload_mb == 20
     assert settings.validation_max_waiting == 96
     assert settings.validation_wait_timeout == 3
     assert settings.log_queue_capacity == 1000
+    assert settings.analysis_provider == "ollama"
+    assert settings.ollama_url == "http://127.0.0.1:11434"
+    assert settings.ollama_model == "d3:4b"
+    assert settings.ollama_max_concurrent == 1
+    assert settings.ollama_max_waiting == 10
+    assert settings.ollama_queue_timeout == 45
+    assert settings.ollama_total_timeout == 120
+    assert settings.ollama_attempt_timeout == 60
     assert settings.gemini_api_key is None
-    assert settings.gemini_model == "test-model"
+    assert settings.gemini_model is None
     assert settings.gemini_max_concurrent == 5
     assert settings.gemini_max_waiting == 20
     assert settings.gemini_requests_per_minute == 0
@@ -58,7 +66,8 @@ def test_environment_model_overrides_file(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
-def test_model_must_be_configured(monkeypatch, value):
+def test_gemini_model_must_be_configured(monkeypatch, value):
+    monkeypatch.setenv("ANALYSIS_PROVIDER", "gemini")
     if value is not None:
         monkeypatch.setenv("GEMINI_MODEL", value)
     with pytest.raises(ValidationError, match="GEMINI_MODEL"):
@@ -73,6 +82,9 @@ def test_model_must_be_configured(monkeypatch, value):
     ("GEMINI_REQUESTS_PER_MINUTE", "inf"), ("GEMINI_QUEUE_TIMEOUT", "0"),
     ("GEMINI_TOTAL_TIMEOUT", "nan"), ("GEMINI_ATTEMPT_TIMEOUT", "-1"),
     ("GEMINI_RETRY_BACKOFF", "-0.1"), ("VALIDATION_WORKERS", "invalid"),
+    ("ANALYSIS_PROVIDER", "other"), ("OLLAMA_URL", "127.0.0.1:11434"), ("OLLAMA_MODEL", " "),
+    ("OLLAMA_MAX_CONCURRENT", "0"), ("OLLAMA_MAX_WAITING", "-1"), ("OLLAMA_QUEUE_TIMEOUT", "0"),
+    ("OLLAMA_TOTAL_TIMEOUT", "inf"), ("OLLAMA_ATTEMPT_TIMEOUT", "nan"),
 ])
 def test_invalid_environment_is_rejected(monkeypatch, key, value):
     monkeypatch.setenv("GEMINI_MODEL", "test-model")

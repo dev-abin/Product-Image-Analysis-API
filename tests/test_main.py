@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from app import gemini_resources as gemini_module
 from app import main
 from app import validate_image as validation_module
-from app.analyze_image import GeminiBusy
+from app.analyze_image import AnalysisBusy
 from app.request_logging import create_file_handler, logger, request_id_context
 from app.schemas import ProductAnalysis
 from app.settings import Settings
@@ -41,7 +41,7 @@ def validation_service(monkeypatch):
 
 def request_for(service, gemini):
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
-        settings=gemini.settings, validation_pool=service, gemini=gemini,
+        settings=gemini.settings, validation_pool=service, analyzer=gemini,
     )))
 
 
@@ -253,7 +253,7 @@ def test_lifespan_configures_and_closes_pool(monkeypatch, validation_service, ge
 
 
 def test_gemini_overload_is_503(client, pipeline):
-    pipeline[1].side_effect = GeminiBusy("full")
+    pipeline[1].side_effect = AnalysisBusy("full")
     response = client.post("/upload", files={"file": ("test.png", b"bytes", "image/png")})
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "1"
@@ -264,7 +264,7 @@ def test_lifespan_shares_gemini_limits(monkeypatch, validation_service, gemini_r
     monkeypatch.setenv("GEMINI_MAX_WAITING", "3")
     monkeypatch.setenv("GEMINI_REQUESTS_PER_MINUTE", "60")
     with TestClient(main.app) as client:
-        state = client.app.app.state.gemini
+        state = client.app.app.state.analyzer
         assert state.semaphore._value == 2
         assert state.admission.maxsize == 5
         assert state.pacing["interval"] == 1
